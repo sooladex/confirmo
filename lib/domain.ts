@@ -40,6 +40,19 @@ export type Order = {
   source: string;
   created_at: string;
   events: { status: Status; at: string }[];
+  /** Expédition */
+  courier: string;
+  tracking: string;
+  shipped_at: string | null;
+  /** Encaissement (rempli par un relevé livreur ou à la main) */
+  paid_amount: number | null;
+  courier_fee: number | null;
+  paid_at: string | null;
+};
+
+export type Remittance = {
+  id: string; courier: string; label: string; created_at: string;
+  lines: number; matched: number; collected: number; fees: number; net: number; issues: number;
 };
 
 export type Shop = {

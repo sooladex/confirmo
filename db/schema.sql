@@ -58,3 +58,29 @@ CREATE TABLE IF NOT EXISTS blacklist (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (shop_id, phone_norm)
 );
+
+-- ——— V3 « Pro » : expédition, encaissements (ajouts idempotents) ———
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier text NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking text NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at timestamptz;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_amount integer;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_fee integer;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at timestamptz;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS remittance_id uuid;
+CREATE INDEX IF NOT EXISTS orders_shop_tracking ON orders (shop_id, tracking) WHERE tracking <> '';
+
+CREATE TABLE IF NOT EXISTS remittances (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id uuid NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  courier text NOT NULL DEFAULT '',
+  label text NOT NULL DEFAULT '',
+  lines integer NOT NULL DEFAULT 0,
+  matched integer NOT NULL DEFAULT 0,
+  collected integer NOT NULL DEFAULT 0,
+  fees integer NOT NULL DEFAULT 0,
+  net integer NOT NULL DEFAULT 0,
+  issues integer NOT NULL DEFAULT 0,
+  report jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS remittances_shop_created ON remittances (shop_id, created_at DESC);

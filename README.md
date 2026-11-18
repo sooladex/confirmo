@@ -38,3 +38,15 @@ Chaque boutique a une adresse secrète `POST /api/hooks/<jeton>` (onglet « Réc
 Elle accepte un JSON `{ name, phone, city, address, product, amount, id? }`, un tableau de ces objets,
 une commande Shopify (webhook « Création de commande ») ou un formulaire HTML.
 Le champ `id` évite les doublons si la même commande est renvoyée.
+
+## V3 « Pro » (novembre 2026)
+
+- **Coller un message** : une conversation WhatsApp / Instagram / Facebook collée telle quelle devient une commande (téléphone, ville, adresse, nom, montant, produit détectés en darija, français ou arabe).
+- **Expédition** : livreur et numéro de suivi par colis, import des numéros de suivi, étiquettes A6 imprimables (4 par A4) avec code-barres Code 128 (`/app/etiquettes`).
+- **Encaissements** : rapprochement des relevés de paiement des livreurs (CSV ou copier-coller Excel) par référence, numéro de suivi ou téléphone ; payé conforme, écart de montant, retour, ligne inconnue ; argent dû par livreur et ancienneté ; historique des relevés ; encaissement manuel.
+- **Analyse** : encaissé, coûts et marge par produit, ville, livreur et provenance.
+
+Migration : `db/schema.sql` contient les ajouts (colonnes de `orders`, table `remittances`), tous idempotents.
+À appliquer **avant** de déployer ce code : `npm run db:migrate`.
+
+Tests : `npm test` (lecture des messages, relevés, rapprochement, code-barres).

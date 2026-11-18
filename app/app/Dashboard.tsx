@@ -3,31 +3,12 @@ import "./dashboard.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   NEXT, STATUSES, STATUS_KEYS, computeRisk, normPhone, prettyPhone, riskLevel, validPhone,
-  type BlacklistEntry, type Order, type Risk, type Shop, type Status,
+  type Order, type Risk, type Status,
 } from "@/lib/domain";
+import { LEVEL, api, copy, dt, fmt, parseCSV, type Act, type State } from "./ui";
+import { Cash, PasteMessage, ShipPaySections, Shipping, Stats, cashAtCouriers } from "./ProTabs";
 
-type State = { email: string; shop: Shop; orders: Order[]; blacklist: BlacklistEntry[] };
-type Tab = "orders" | "add" | "export" | "blacklist" | "auto" | "settings";
-
-const fmt = (n: number) => new Intl.NumberFormat("fr-MA").format(Math.round(n));
-const dt = (s: string) => new Date(s).toLocaleString("fr-MA", { dateStyle: "short", timeStyle: "short" });
-const LEVEL = {
-  high: { label: "Élevé", color: "var(--bad)" },
-  mid: { label: "Moyen", color: "var(--warn)" },
-  low: { label: "Faible", color: "var(--ok)" },
-};
-
-async function api(path: string, method = "GET", data?: unknown) {
-  const res = await fetch(path, {
-    method,
-    headers: data ? { "Content-Type": "application/json" } : undefined,
-    body: data ? JSON.stringify(data) : undefined,
-  });
-  const j = await res.json().catch(() => ({}));
-  if (res.status === 401) { window.location.href = "/login"; throw new Error(j.error); }
-  if (!res.ok) throw new Error(j.error || "Une erreur est survenue. Réessayez.");
-  return j;
-}
+type Tab = "orders" | "add" | "ship" | "cash" | "stats" | "blacklist" | "auto" | "settings";
 
 export default function Dashboard() {
   const [st, setSt] = useState<State | null>(null);
@@ -84,8 +65,8 @@ export default function Dashboard() {
         <Kpis st={st} risks={risks} />
         <nav className="tabs" role="tablist">
           {([
-            ["orders", "Commandes"], ["add", "Ajouter / importer"], ["export", "Export livreur"],
-            ["blacklist", "Liste noire"], ["auto", "Réception automatique"], ["settings", "Réglages"],
+            ["orders", "Commandes"], ["add", "Ajouter"], ["ship", "Expédition"], ["cash", "Encaissements"],
+            ["stats", "Analyse"], ["blacklist", "Liste noire"], ["auto", "Réception automatique"], ["settings", "Réglages"],
           ] as [Tab, string][]).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
           ))}
@@ -93,7 +74,9 @@ export default function Dashboard() {
 
         {tab === "orders" && <Orders st={st} risks={risks} onOpen={setOpenId} goAdd={() => setTab("add")} />}
         {tab === "add" && <AddOrders act={act} done={() => setTab("orders")} />}
-        {tab === "export" && <Export st={st} act={act} toast={toast} />}
+        {tab === "ship" && <Shipping st={st} act={act} toast={toast} />}
+        {tab === "cash" && <Cash st={st} act={act} toast={toast} />}
+        {tab === "stats" && <Stats st={st} />}
         {tab === "blacklist" && <Blacklist st={st} act={act} />}
         {tab === "auto" && <Auto st={st} act={act} toast={toast} />}
         {tab === "settings" && <Settings st={st} act={act} />}
@@ -140,6 +123,7 @@ function Kpis({ st, risks }: { st: State; risks: Map<string, Risk> }) {
   const spend = O.length * ad_cost + shipped * ship_fee + ret * return_fee;
   const pending = O.filter((o) => ["nouvelle", "envoye"].includes(o.status) && (risks.get(o.id)?.score ?? 0) >= 60).length;
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) + " %" : "—");
+  const cash = cashAtCouriers(O);
   const keys = STATUS_KEYS.filter((k) => c(k));
   const tiles: [string, string | number, string, boolean?][] = [
     ["Commandes", O.length, `${c("nouvelle") + c("envoye")} à confirmer`],
@@ -148,6 +132,7 @@ function Kpis({ st, risks }: { st: State; risks: Map<string, Risk> }) {
     ["Coût par commande livrée", liv ? `${fmt(spend / liv)} DH` : "—", "pub + livraison + retours"],
     ["Perdu sur les retours", `${fmt(lost)} DH`, "pub et frais des colis refusés"],
     ["À risque élevé", pending, "à vérifier avant expédition", pending > 0],
+    ["Chez les livreurs", `${fmt(cash.deliveredAmount)} DH`, `${cash.delivered.length} colis livrés non payés`, cash.oldest > 10],
   ];
   return (
     <section style={{ display: "grid", gap: 12 }}>
@@ -252,12 +237,6 @@ function waMessage(o: Order, shop: string, lang: "dar" | "fr") {
     : `Bonjour ${first} 👋\nIci ${shop}. Vous avez commandé « ${o.product} » pour ${amt} DH, livraison à ${o.city} (${o.address}).\nPaiement à la livraison.\n\nRépondez :\n1 ✅ pour confirmer\n2 ✏️ pour modifier\n3 ❌ pour annuler\n\nMerci !`;
 }
 
-async function copy(text: string, toast: (m: string) => void, ok: string) {
-  try { await navigator.clipboard.writeText(text); toast(ok); }
-  catch { toast("Copie refusée : sélectionnez le texte et copiez-le."); }
-}
-
-type Act = (fn: () => Promise<any>, ok?: string | ((r: any) => string)) => Promise<any>;
 
 function Drawer({ o, st, risk, blacklisted, act, toast, close }: {
   o: Order; st: State; risk: Risk; blacklisted: boolean; act: Act; toast: (m: string) => void; close: () => void;
@@ -318,6 +297,7 @@ function Drawer({ o, st, risk, blacklisted, act, toast, close }: {
           </div>
           {wa && <p className="hint">Ouvrir WhatsApp passe la commande en « Message envoyé ». Notez ensuite la réponse du client ci-dessous.</p>}
         </div>
+        <ShipPaySections o={o} act={act} />
         <div className="sec">
           <h3>Changer le statut</h3>
           <div className="actions">
@@ -354,30 +334,6 @@ function Drawer({ o, st, risk, blacklisted, act, toast, close }: {
 }
 
 /* ——— Ajout manuel et import CSV ——— */
-
-function parseCSV(txt: string): string[][] {
-  txt = txt.replace(/^\uFEFF/, "").trim();
-  if (!txt) return [];
-  const first = txt.split("\n")[0];
-  const sep = (first.match(/;/g) || []).length >= (first.match(/,/g) || []).length ? ";" : ",";
-  const rows: string[][] = [];
-  let row: string[] = [], cell = "", inQ = false;
-  for (let i = 0; i < txt.length; i++) {
-    const ch = txt[i];
-    if (inQ) {
-      if (ch === '"' && txt[i + 1] === '"') { cell += '"'; i++; }
-      else if (ch === '"') inQ = false;
-      else cell += ch;
-    } else if (ch === '"') inQ = true;
-    else if (ch === sep) { row.push(cell); cell = ""; }
-    else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && txt[i + 1] === "\n") i++;
-      row.push(cell); rows.push(row); row = []; cell = "";
-    } else cell += ch;
-  }
-  row.push(cell); rows.push(row);
-  return rows.filter((r) => r.some((c) => c.trim()));
-}
 
 const ALIASES: Record<string, string[]> = {
   name: ["nom", "nom complet", "shipping name", "full name", "destinataire", "client", "customer", "name"],
@@ -425,7 +381,9 @@ function AddOrders({ act, done }: { act: Act; done: () => void }) {
   }
 
   return (
-    <section className="grid2">
+    <section className="panel">
+    <PasteMessage act={act} done={done} />
+    <div className="grid2">
       <form className="card" onSubmit={addOne}>
         <h2>Ajouter une commande</h2>
         <label className="field">Nom du client<input id="m_name" name="name" required /></label>
@@ -453,37 +411,7 @@ function AddOrders({ act, done }: { act: Act; done: () => void }) {
         </div>
         {msg && <p className="hint" role="status">{msg}</p>}
       </div>
-    </section>
-  );
-}
-
-/* ——— Export livreur ——— */
-
-const csvCell = (v: unknown) => (/[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-
-function Export({ st, act, toast }: { st: State; act: Act; toast: (m: string) => void }) {
-  const [courier, setCourier] = useState("Amana");
-  const list = st.orders.filter((o) => o.status === "confirmee");
-  const head = ["Reference", "Destinataire", "Telephone", "Ville", "Adresse", "Produit", "Montant_COD_DH", "Livreur"];
-  const text = list.length
-    ? [head.join(";"), ...list.map((o) => [o.ref, o.name, /^212\d{9}$/.test(o.phone_norm) ? "0" + o.phone_norm.slice(3) : o.phone, o.city, o.address, o.product, o.amount, courier].map(csvCell).join(";"))].join("\n")
-    : "Aucune commande confirmée pour l'instant.";
-  return (
-    <section className="card">
-      <h2>Bordereau pour le livreur</h2>
-      <p className="hint">Toutes les commandes au statut <strong>Confirmée</strong> ({list.length}). Copiez le CSV et collez-le dans l'outil d'import de votre société de livraison ou dans Excel, puis marquez-les comme expédiées.</p>
-      <label className="field" style={{ maxWidth: 260 }}>Société de livraison
-        <select id="courier" value={courier} onChange={(e) => setCourier(e.target.value)}>
-          {["Amana", "Ozon Express", "Sendit", "Cathedis", "Autre"].map((c) => <option key={c}>{c}</option>)}
-        </select>
-      </label>
-      <textarea id="csvOut" className="input" readOnly value={text} aria-label="CSV à copier" />
-      <div className="actions">
-        <button className="btn primary" disabled={!list.length} onClick={() => copy(text, toast, "CSV copié")}>Copier le CSV</button>
-        <button className="btn" disabled={!list.length}
-          onClick={() => act(() => api("/api/orders/ship", "POST"), (r) => `${r.shipped} commande(s) marquée(s) expédiée(s)`)}>
-          Marquer comme expédiées</button>
-      </div>
+    </div>
     </section>
   );
 }

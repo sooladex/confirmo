@@ -1,0 +1,26 @@
+.lb-bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 16px; background: var(--teal-deep); color: #e8f4f1; font-size: 14px; }
+.lb-back { color: #fff; text-decoration: none; font-weight: 600; }
+.lb-msg { padding: 60px 16px; text-align: center; color: var(--muted); }
+.sheet { display: grid; grid-template-columns: repeat(auto-fill, 105mm); gap: 6mm; justify-content: center; padding: 20px 10px 60px; }
+.label { width: 105mm; height: 148mm; background: #fff; color: #111; border: 1px dashed #999; padding: 6mm; display: flex; flex-direction: column; gap: 3mm; font: 11pt/1.3 var(--f-body); overflow: hidden; break-inside: avoid; }
+.label header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111; padding-bottom: 2mm; font-size: 10pt; }
+.label header strong { font: 700 13pt var(--f-display); }
+.label .k { display: block; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; color: #555; }
+.label .name { font: 700 15pt/1.15 var(--f-display); }
+.label .phone { font: 600 13pt var(--f-mono); }
+.label .city { font: 800 20pt/1.1 var(--f-display); text-transform: uppercase; margin-top: 1mm; }
+.label .addr { font-size: 10.5pt; max-height: 28mm; overflow: hidden; }
+.label .cod { border: 2px solid #111; border-radius: 2mm; padding: 2mm 3mm; display: flex; justify-content: space-between; align-items: center; }
+.label .amt { font: 800 20pt var(--f-mono); }
+.label .prod { font-size: 9.5pt; max-height: 12mm; overflow: hidden; }
+.label footer { margin-top: auto; display: grid; gap: 1mm; justify-items: center; }
+.label .bc { width: 85mm; height: 14mm; fill: #000; }
+.label .ref { font: 600 10pt var(--f-mono); letter-spacing: .05em; }
+@media print {
+  @page { size: A4; margin: 0; }
+  body { background: #fff !important; }
+  .lb-bar, .lb-msg { display: none !important; }
+  .sheet { display: grid; grid-template-columns: 105mm 105mm; grid-auto-rows: 148.5mm; gap: 0; padding: 0; }
+  .label { border: 0; outline: 1px dashed #bbb; outline-offset: -1px; height: 148.5mm; }
+  .label:nth-child(4n) { break-after: page; }
+}
